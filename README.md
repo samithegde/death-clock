@@ -1,10 +1,10 @@
-# death clock
+# $\color{red}{\textsf{death clock}}$
 
 enter your birthday, gender, and nationality to find how much time you have left
 
-## run it locally
+## $\color{red}{\textsf{run it locally}}$
 
-you’ll need [bun](https://bun.sh/) installed.
+you’ll need [$\color{red}{\textsf{bun}}$](https://bun.sh/) installed.
 
 ```sh
 bun install
