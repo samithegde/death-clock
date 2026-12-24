@@ -1,6 +1,6 @@
 # death clock
 
-an illuminated countdown that turns an assumed lifespan into something you can see ticking away. enter your birthday and choose an option to start. it’s a small reminder to make your time count, not a prediction of when you’ll die.
+enter your birthday, gender, and nationality to find how much time you have left
 
 ## run it locally
 
