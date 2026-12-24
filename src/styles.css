@@ -76,8 +76,13 @@
 
 :root {
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
+  --background: oklch(0.08 0 0);
+  --foreground: oklch(0.75 0.01 20);
+  --led: oklch(0.61 0.25 27);
+  --led-off: oklch(0.17 0.035 25);
+  --led-glow: oklch(0.56 0.25 27 / 0.24);
+  --clock-muted: oklch(0.42 0.015 20);
+  --clock-line: oklch(0.23 0.012 20);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.129 0.042 264.695);
   --popover: var(--card);
@@ -155,4 +160,48 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
   }
+}
+
+.clock-screen { min-height: 100svh; width: 100%; display: flex; flex-direction: column; background: radial-gradient(ellipse at 50% 48%, var(--led-glow) -110%, transparent 62%), var(--background); font-family: "Helvetica Neue", Arial, sans-serif; position: relative; overflow: hidden; }
+.clock-header, .clock-footer { display: flex; align-items: center; justify-content: space-between; margin: 0 3.5vw; }
+.clock-header { padding: 35px 0; border-bottom: 1px solid var(--clock-line); }
+.clock-header h1 { display: flex; align-items: center; gap: 11px; font-size: 12px; font-weight: 500; letter-spacing: 2.6px; margin: 0; }
+.status-dot { display: inline-block; width: 5px; height: 5px; flex-shrink: 0; border-radius: 50%; background: var(--led); box-shadow: 0 0 9px var(--led-glow); }
+.header-note { font-size: 9px; letter-spacing: 2px; color: var(--clock-muted); }
+.clock-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 80px 3.5vw; }
+.live-note { display: flex; align-items: center; gap: 9px; font-size: 9px; letter-spacing: 1.8px; color: var(--clock-muted); margin-bottom: 52px; }
+.note-divider { margin: 0 7px; color: var(--clock-line); }
+.clock-display { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3.3vw; width: 100%; max-width: 1800px; }
+.clock-unit { position: relative; min-width: 0; text-align: center; }
+.digits { display: flex; gap: 0.5vw; }
+.led-digit { width: calc(50% - 0.25vw); height: auto; overflow: visible; }
+.segment { fill: var(--led-off); }
+.segment.on { fill: var(--led); filter: drop-shadow(0 0 3px var(--led-glow)) drop-shadow(0 0 11px var(--led-glow)); }
+.unit-label { display: block; margin-top: 29px; font-size: 10px; letter-spacing: 3px; text-transform: uppercase; color: var(--clock-muted); }
+.colon { position: absolute; right: -2.1vw; top: 0; height: calc((93vw - 13.2vw) / 5 / 2 * 118 / 60); display: flex; flex-direction: column; justify-content: center; gap: 2.1vw; }
+.colon i { display: block; width: 0.6vw; height: 0.6vw; background: var(--led); box-shadow: 0 0 12px var(--led-glow); }
+.date-line { display: flex; align-items: center; gap: 23px; margin-top: 64px; }
+.date-line span { width: 35px; height: 1px; background: var(--clock-line); }
+.date-line p { font-size: 12px; letter-spacing: 1px; color: var(--clock-muted); margin: 0; }
+.clock-footer { padding: 25px 0; border-top: 1px solid var(--clock-line); }
+.footer-info { display: flex; align-items: center; gap: 9px; font-size: 9px; letter-spacing: 1.5px; color: var(--clock-muted); text-transform: uppercase; }
+.footer-info b { margin: 0 9px; font-weight: 400; }
+.fullscreen-button { display: flex; align-items: center; gap: 9px; border: 1px solid var(--clock-line); border-radius: 5px; padding: 10px 14px; background: transparent; color: var(--foreground); font: inherit; font-size: 11px; cursor: pointer; transition: border-color 150ms, color 150ms; }
+.fullscreen-button:hover { border-color: var(--led); color: var(--led); }
+.fullscreen-button:focus-visible { outline: 2px solid var(--led); outline-offset: 5px; }
+.fullscreen-error { position: absolute; bottom: 80px; right: 3.5vw; left: 3.5vw; text-align: right; font-size: 12px; color: var(--foreground); }
+@media (min-width: 1900px) { .colon { height: 290px; } }
+@media (max-width: 600px) {
+  .clock-header { padding: 25px 0; }
+  .header-note { font-size: 7px; letter-spacing: 1px; }
+  .clock-header h1 { font-size: 10px; letter-spacing: 2px; }
+  .clock-center { padding-top: 50px; padding-bottom: 50px; }
+  .live-note { font-size: 7px; letter-spacing: 1px; margin-bottom: 35px; }
+  .unit-label { font-size: 6px; letter-spacing: 1.2px; margin-top: 16px; }
+  .date-line { gap: 12px; margin-top: 40px; }
+  .date-line p { font-size: 9px; letter-spacing: 0.3px; }
+  .date-line span { width: 18px; }
+  .footer-info { font-size: 7px; letter-spacing: 0.5px; }
+  .footer-info b { margin: 0 4px; }
+  .fullscreen-button { font-size: 9px; padding: 9px; gap: 6px; }
 }
