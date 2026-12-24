@@ -2,12 +2,13 @@ import type { GenderOption } from "./clock";
 
 type WorldBankCountry = {
   id: string;
+  iso2Code: string;
   name: string;
   region: { value: string };
 };
 
 type WorldBankObservation = { value: number | null };
-export type CountryOption = { id: string; name: string; region: string };
+export type CountryOption = { id: string; iso2Code: string; name: string };
 
 const API = "https://api.worldbank.org/v2";
 
@@ -17,7 +18,7 @@ export async function loadCountries(): Promise<CountryOption[]> {
   const [, countries] = (await response.json()) as [unknown, WorldBankCountry[]];
   return countries
     .filter(country => country.region.value !== "Aggregates")
-    .map(country => ({ id: country.id, name: country.name, region: country.region.value }))
+    .map(country => ({ id: country.id, iso2Code: country.iso2Code, name: country.name }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

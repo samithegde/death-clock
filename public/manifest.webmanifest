@@ -1,0 +1,23 @@
+{
+  "id": "/",
+  "name": "death clock",
+  "short_name": "death clock",
+  "description": "A life expectancy countdown.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0606",
+  "theme_color": "#0b0606",
+  "icons": [
+    {
+      "src": "/death-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/death-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarIcon, List, Map as MapIcon, Maximize, Minimize } from "lucide-react";
 import { format } from "date-fns";
-import { clockValues, estimatedEndDate, validBirthday, type GenderOption } from "../lib/clock";
+import type { WorldMapData } from "@svg-maps/world";
+import { clockValues, estimatedEndDate, validBirthday, type ClockUnitMode, type GenderOption } from "../lib/clock";
 import { countryLifespan, loadCountries, type CountryOption } from "../lib/life-expectancy";
 import { CLOCK_SETTINGS_KEY, parseClockSettings, serializeClockSettings } from "../lib/clock-settings";
 import { Button } from "../components/ui/button";
@@ -13,9 +14,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [
-    { title: "death clock" },
+    { title: "death clock | by samit" },
     { name: "description", content: "A live countdown based on your birthday and average life expectancy." },
-    { property: "og:title", content: "death clock" },
+    { property: "og:title", content: "death clock | by samit" },
     { property: "og:description", content: "A live countdown based on average life expectancy." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary_large_image" },
@@ -25,24 +26,6 @@ export const Route = createFileRoute("/")({
 
 const segments = ["a", "b", "c", "d", "e", "f", "g"];
 const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const regionLabels: Record<string, string> = {
-  "East Asia & Pacific": "East Asia",
-  "Europe & Central Asia": "Europe",
-  "Latin America & Caribbean": "Latin America",
-  "Middle East & North Africa": "Middle East",
-  "North America": "North America",
-  "South Asia": "South Asia",
-  "Sub-Saharan Africa": "Africa",
-};
-const regionClasses: Record<string, string> = {
-  "East Asia & Pacific": "east-asia",
-  "Europe & Central Asia": "europe",
-  "Latin America & Caribbean": "latin-america",
-  "Middle East & North Africa": "middle-east",
-  "North America": "north-america",
-  "South Asia": "south-asia",
-  "Sub-Saharan Africa": "sub-saharan-africa",
-};
 const digitSegments: Record<string, string> = {
   "0": "abcdef", "1": "bc", "2": "abdeg", "3": "abcdg", "4": "bcfg",
   "5": "acdfg", "6": "acdefg", "7": "abc", "8": "abcdefg", "9": "abcdfg",
@@ -73,8 +56,10 @@ function Index() {
   const [country, setCountry] = useState("CAN");
   const [countries, setCountries] = useState<CountryOption[]>([]);
   const [countryView, setCountryView] = useState<"map" | "list">("map");
-  const [mapRegion, setMapRegion] = useState("North America");
+  const [worldMap, setWorldMap] = useState<WorldMapData>();
+  const [mapLoadError, setMapLoadError] = useState(false);
   const [lifespan, setLifespan] = useState<number>();
+  const [unitMode, setUnitMode] = useState<ClockUnitMode>("months");
   const [setupOpen, setSetupOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [target, setTarget] = useState<Date | null>(null);
@@ -84,13 +69,10 @@ function Index() {
     () => Array.from({ length: currentYear - 1899 }, (_, index) => String(currentYear - index)),
     [currentYear],
   );
-  const countryRegions = useMemo(
-    () => [...new Set(countries.map(option => option.region))].sort(),
+  const countriesByIso2 = useMemo(
+    () => new Map(countries.map(option => [option.iso2Code.toLowerCase(), option])),
     [countries],
   );
-  const visibleCountries = countryView === "map"
-    ? countries.filter(option => option.region === mapRegion)
-    : countries;
   useEffect(() => {
     const currentTime = new Date();
     setNow(currentTime);
@@ -117,11 +99,24 @@ function Index() {
     return () => { window.clearInterval(timer); document.removeEventListener("fullscreenchange", syncFullscreen); };
   }, []);
   useEffect(() => {
-    const selectedRegion = countries.find(option => option.id === country)?.region;
-    if (selectedRegion) setMapRegion(selectedRegion);
-  }, [countries, country]);
-  const values = now && target ? clockValues(now, target) : ["00", "00", "00", "00", "00"];
-  const labels = ["Months", "Days", "Hours", "Minutes", "Seconds"];
+    if (!setupOpen || countryView !== "map" || worldMap) return;
+    let cancelled = false;
+    import("@svg-maps/world").then(({ default: map }) => {
+      if (!cancelled) setWorldMap(map);
+    }).catch(error => {
+      if (!cancelled) {
+        console.error("Could not load the world map.", error);
+        setMapLoadError(true);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [countryView, setupOpen, worldMap]);
+  const labels = unitMode === "years"
+    ? ["Years", "Months", "Days", "Hours", "Minutes"]
+    : unitMode === "days"
+      ? ["Days", "Hours", "Minutes", "Seconds"]
+      : ["Months", "Days", "Hours", "Minutes", "Seconds"];
+  const values = now && target ? clockValues(now, target, unitMode) : labels.map(() => "00");
   const date = target ? `Estimate ends around ${format(target, "MMMM d, yyyy")}` : "Your clock starts here.";
   const elapsed = Boolean(now && target && target <= now);
   async function toggleFullscreen() {
@@ -198,33 +193,49 @@ function Index() {
               <div className="life-field">
                 <label id="country-label">Country</label>
                 <div className="country-view-toggle" role="group" aria-label="Country selection view">
-                  <button type="button" className={countryView === "map" ? "selected" : ""} aria-pressed={countryView === "map"} onClick={() => setCountryView("map")}><MapIcon size={14} />Map</button>
-                  <button type="button" className={countryView === "list" ? "selected" : ""} aria-pressed={countryView === "list"} onClick={() => setCountryView("list")}><List size={14} />List</button>
+                  <button type="button" className={countryView === "map" ? "selected" : ""} aria-pressed={countryView === "map"} onClick={() => { setCountryView("map"); setMapLoadError(false); setFormError(""); }}><MapIcon size={14} />Map</button>
+                  <button type="button" className={countryView === "list" ? "selected" : ""} aria-pressed={countryView === "list"} onClick={() => { setCountryView("list"); setMapLoadError(false); setFormError(""); }}><List size={14} />List</button>
                 </div>
-                {countryView === "map" && <div className="country-map">
-                  <svg className="country-map-art" viewBox="0 0 640 300" aria-hidden="true">
-                    <path d="M66 70 95 39 146 28 174 45 196 42 220 65 210 88 184 97 168 118 140 119 125 142 101 132 88 105 65 96Z" />
-                    <path d="m177 151 25 6 18 29-8 32-16 29-11 34-15-9-9-37-10-25 8-29Z" />
-                    <path d="m280 75 20-14 17 4 7 15-13 12-22-3Z" />
-                    <path d="m304 111 25-16 25 12 12 31-10 34-22 29-20-12-9-35-16-18Z" />
-                    <path d="m324 71 43-25 58-7 42 13 40-2 42 20-5 25-39 4-20 23-32-7-22 15-26-12-19 12-19-20-27 5-15-18-28 3-13-15Z" />
-                    <path d="m514 179 28-8 26 15-7 21-30 6-20-15Z" />
-                  </svg>
-                  <div className="country-region-grid">
-                    {countryRegions.map(region => <button
-                      type="button"
-                      key={region}
-                      className={`country-region ${regionClasses[region] ?? ""} ${mapRegion === region ? "selected" : ""}`}
-                      aria-label={region}
-                      aria-pressed={mapRegion === region}
-                      onClick={() => { setMapRegion(region); setCountry(""); setFormError(""); }}
-                    >{regionLabels[region] ?? region}</button>)}
+                {countryView === "map" ? <>
+                  <div className="country-map">
+                    {worldMap ? <svg className="country-map-art" viewBox={worldMap.viewBox} role="group" aria-label="World map. Select a country.">
+                      {worldMap.locations.map(location => {
+                        const option = countriesByIso2.get(location.id.toLowerCase());
+                        const selected = option?.id === country;
+                        return <path
+                          key={location.id}
+                          d={location.path}
+                          className={`country-map-shape${option ? " selectable" : ""}${selected ? " selected" : ""}`}
+                          role={option ? "button" : undefined}
+                          tabIndex={option ? 0 : undefined}
+                          aria-label={option ? `Select ${option.name}` : location.name}
+                          aria-pressed={option ? selected : undefined}
+                          onClick={option ? () => { setCountry(option.id); setFormError(""); } : undefined}
+                          onKeyDown={option ? event => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              setCountry(option.id);
+                              setFormError("");
+                            }
+                          } : undefined}
+                        >
+                          <title>{location.name}</title>
+                        </path>;
+                      })}
+                    </svg> : <p className="country-map-loading" role={mapLoadError ? "alert" : "status"}>{mapLoadError ? "Map unavailable. Choose List instead." : "Loading country map..."}</p>}
                   </div>
-                </div>}
-                <Select value={country} onValueChange={setCountry}>
-                  <SelectTrigger className="life-input" aria-labelledby="country-label"><SelectValue placeholder={countryView === "map" ? `Choose a country in ${regionLabels[mapRegion] ?? mapRegion}` : "Choose a country"} /></SelectTrigger>
-                  <SelectContent>{visibleCountries.map(option => <SelectItem key={option.id} value={option.id}>{option.name}</SelectItem>)}</SelectContent>
-                </Select>
+                  <p className="country-map-selection">{countries.find(option => option.id === country)?.name ?? "Select a country on the map"}</p>
+                  <p className="country-map-credit">
+                    Map data: <a href="https://mapsvg.com/maps/world" target="_blank" rel="noreferrer">MapSVG</a>
+                    {" via "}
+                    <a href="https://github.com/VictorCazanave/svg-maps/tree/master/packages/world" target="_blank" rel="noreferrer">svg-maps</a>
+                    {" · "}
+                    <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>
+                  </p>
+                </> : <Select value={country} onValueChange={value => { setCountry(value); setFormError(""); }}>
+                  <SelectTrigger className="life-input" aria-labelledby="country-label"><SelectValue placeholder="Choose a country" /></SelectTrigger>
+                  <SelectContent>{countries.map(option => <SelectItem key={option.id} value={option.id}>{option.name}</SelectItem>)}</SelectContent>
+                </Select>}
               </div>
               <div className="life-field">
                 <label id="gender-label">Gender</label>
@@ -239,7 +250,7 @@ function Index() {
           </DialogContent>
         </Dialog>
         <Button type="button" variant="outline" className="setup-trigger" onClick={() => setSetupOpen(true)}>{target ? "Change details" : "Set up your clock"}</Button>
-        <div className="clock-display" style={{ gridTemplateColumns: values.map(value => `${value.length}fr`).join(" ") }} role="timer" aria-label={target ? `${values.join(" : ")} remaining — months, days, hours, minutes, seconds` : "Set up the clock to begin"} data-testid="clock-display">
+        <div className="clock-display" style={{ gridTemplateColumns: values.map(value => `${value.length}fr`).join(" ") }} role="timer" aria-label={target ? `${values.join(" : ")} remaining — ${labels.join(", ").toLowerCase()}` : "Set up the clock to begin"} data-testid="clock-display">
           {labels.map((label, i) => <div className="clock-unit" key={label}>
             <div className="digits" data-testid={`value-${label.toLowerCase()}`} aria-label={values[i]}>
               {(values[i] ?? "00").split("").map((value, index) => <Digit key={index} value={value} />)}
@@ -253,9 +264,24 @@ function Index() {
         {elapsed && <p className="life-message" role="status">This estimate has passed. It says nothing about how much time you have left.</p>}
       </section>
       <footer className="clock-footer">
-        <button className="fullscreen-button" onClick={toggleFullscreen} disabled={!now || !countries.length}>
-          {isFullscreen ? <Minimize size={15} /> : <Maximize size={15} />} {isFullscreen ? "Exit full screen" : "Go full screen"}
-        </button>
+        <div className="footer-actions">
+          <div className="unit-toggle" role="group" aria-label="Largest time unit">
+            {(["years", "months", "days"] as const).map(mode => (
+              <button
+                key={mode}
+                type="button"
+                className="unit-toggle-option"
+                aria-pressed={unitMode === mode}
+                onClick={() => setUnitMode(mode)}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
+          <button className="fullscreen-button" onClick={toggleFullscreen} disabled={!now || !countries.length}>
+            {isFullscreen ? <Minimize size={15} /> : <Maximize size={15} />} {isFullscreen ? "Exit full screen" : "Go full screen"}
+          </button>
+        </div>
       </footer>
       {error && <p className="fullscreen-error" role="status">{error}</p>}
     </main>
