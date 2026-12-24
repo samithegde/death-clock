@@ -85,21 +85,21 @@
   --clock-line: oklch(0.23 0.012 20);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.129 0.042 264.695);
-  --popover: var(--card);
-  --popover-foreground: var(--card-foreground);
-  --primary: oklch(0.208 0.042 265.755);
+  --popover: oklch(0.15 0.008 20);
+  --popover-foreground: var(--foreground);
+  --primary: var(--led);
   --primary-foreground: oklch(0.984 0.003 247.858);
   --secondary: oklch(0.968 0.007 247.896);
   --secondary-foreground: oklch(0.208 0.042 265.755);
   --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
+  --muted-foreground: oklch(0.6 0.015 20);
+  --accent: oklch(0.23 0.03 25);
+  --accent-foreground: var(--foreground);
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
+  --border: var(--clock-line);
+  --input: var(--clock-line);
+  --ring: var(--led);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -173,12 +173,12 @@
 .note-divider { margin: 0 7px; color: var(--clock-line); }
 .clock-display { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3.3vw; width: 100%; max-width: 1800px; }
 .clock-unit { position: relative; min-width: 0; text-align: center; }
-.digits { display: flex; gap: 0.5vw; }
-.led-digit { width: calc(50% - 0.25vw); height: auto; overflow: visible; }
+.digits { display: flex; gap: 0.5vw; position: relative; }
+.led-digit { flex: 1; min-width: 0; width: 0; height: auto; overflow: visible; }
 .segment { fill: var(--led-off); }
 .segment.on { fill: var(--led); filter: drop-shadow(0 0 3px var(--led-glow)) drop-shadow(0 0 11px var(--led-glow)); }
 .unit-label { display: block; margin-top: 29px; font-size: 10px; letter-spacing: 3px; text-transform: uppercase; color: var(--clock-muted); }
-.colon { position: absolute; right: -2.1vw; top: 0; height: calc((93vw - 13.2vw) / 5 / 2 * 118 / 60); display: flex; flex-direction: column; justify-content: center; gap: 2.1vw; }
+.colon { position: absolute; right: -2.1vw; top: 0; height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 2.1vw; }
 .colon i { display: block; width: 0.6vw; height: 0.6vw; background: var(--led); box-shadow: 0 0 12px var(--led-glow); }
 .date-line { display: flex; align-items: center; gap: 23px; margin-top: 64px; }
 .date-line span { width: 35px; height: 1px; background: var(--clock-line); }
@@ -190,7 +190,14 @@
 .fullscreen-button:hover { border-color: var(--led); color: var(--led); }
 .fullscreen-button:focus-visible { outline: 2px solid var(--led); outline-offset: 5px; }
 .fullscreen-error { position: absolute; bottom: 80px; right: 3.5vw; left: 3.5vw; text-align: right; font-size: 12px; color: var(--foreground); }
-@media (min-width: 1900px) { .colon { height: 290px; } }
+.life-form { display: flex; align-items: flex-end; gap: 14px; width: min(100%, 580px); margin-bottom: 42px; }
+.life-field { flex: 1; min-width: 0; }
+.life-field label { display: block; font-size: 10px; letter-spacing: 1.2px; margin-bottom: 10px; color: var(--muted-foreground); }
+.life-input { width: 100%; height: 40px; justify-content: flex-start; font-size: 12px; }
+.countdown-submit { height: 40px; font-size: 12px; }
+.life-disclaimer { color: var(--muted-foreground); font-size: 11px; text-align: center; line-height: 1.9; margin: 23px 0 0; max-width: 560px; }
+.life-message { color: var(--foreground); text-align: center; font-size: 12px; max-width: 550px; margin: 0 0 25px; }
+.life-disclaimer + .life-message { margin: 20px 0 0; }
 @media (max-width: 600px) {
   .clock-header { padding: 25px 0; }
   .header-note { font-size: 7px; letter-spacing: 1px; }
@@ -204,4 +211,8 @@
   .footer-info { font-size: 7px; letter-spacing: 0.5px; }
   .footer-info b { margin: 0 4px; }
   .fullscreen-button { font-size: 9px; padding: 9px; gap: 6px; }
+  .life-form { flex-wrap: wrap; gap: 12px; margin-bottom: 30px; }
+  .life-field { flex-basis: 40%; }
+  .countdown-submit { width: 100%; }
+  .life-disclaimer { font-size: 10px; }
 }

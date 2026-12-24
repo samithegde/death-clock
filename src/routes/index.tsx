@@ -1,14 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Maximize, Minimize } from "lucide-react";
-import { clockValues } from "../lib/clock";
+import { CalendarIcon, Maximize, Minimize } from "lucide-react";
+import { format } from "date-fns";
+import { ASSUMED_LIFESPAN, clockValues, estimatedEndDate, validBirthday } from "../lib/clock";
+import { Button } from "../components/ui/button";
+import { Calendar } from "../components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [
-    { title: "LED Clock — Time, illuminated" },
-    { name: "description", content: "A full-screen red LED clock showing months, days, hours, minutes, and seconds." },
-    { property: "og:title", content: "LED Clock — Time, illuminated" },
-    { property: "og:description", content: "A full-screen black and red digital clock." },
+    { title: "LED Clock — Life countdown" },
+    { name: "description", content: "An illustrative birthday-based lifespan countdown in months, days, hours, minutes, and seconds. Not a medical prediction." },
+    { property: "og:title", content: "LED Clock — Life countdown" },
+    { property: "og:description", content: "A black and red illustrative lifespan countdown. Not a prediction of death." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary_large_image" },
   ] }),
@@ -40,6 +45,11 @@ function Index() {
   const [now, setNow] = useState<Date | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [error, setError] = useState("");
+  const [birthday, setBirthday] = useState<Date>();
+  const [gender, setGender] = useState("");
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [target, setTarget] = useState<Date | null>(null);
+  const [formError, setFormError] = useState("");
   useEffect(() => {
     setNow(new Date());
     const timer = window.setInterval(() => setNow(new Date()), 250);
@@ -47,9 +57,10 @@ function Index() {
     document.addEventListener("fullscreenchange", syncFullscreen);
     return () => { window.clearInterval(timer); document.removeEventListener("fullscreenchange", syncFullscreen); };
   }, []);
-  const values = now ? clockValues(now) : ["00", "00", "00", "00", "00"];
+  const values = now && target ? clockValues(now, target) : ["00", "00", "00", "00", "00"];
   const labels = ["Months", "Days", "Hours", "Minutes", "Seconds"];
-  const date = now?.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }) ?? "Time, illuminated.";
+  const date = target ? `Assumed end date · ${format(target, "MMMM d, yyyy")}` : "Your time is more than a number.";
+  const elapsed = Boolean(now && target && target <= now);
   async function toggleFullscreen() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -61,23 +72,53 @@ function Index() {
     <main className="clock-screen">
       <header className="clock-header">
         <h1><span className="status-dot" /> LED CLOCK</h1>
-        <span className="header-note">TIME, ILLUMINATED.</span>
+        <span className="header-note">MAKE YOUR TIME COUNT.</span>
       </header>
       <section className="clock-center" aria-label="Digital clock">
-        <div className="live-note"><span className="status-dot" /> LIVE LOCAL TIME <span className="note-divider">/</span> 24-HOUR FORMAT</div>
-        <div className="clock-display" role="timer" aria-label={now ? `${values.join(" : ")} — months, days, hours, minutes, seconds` : "Loading local time"} data-testid="clock-display">
+        <form className="life-form" onSubmit={event => {
+          event.preventDefault();
+          if (!now || !birthday || !validBirthday(birthday, now) || !gender) {
+            setFormError("Choose a birthday that is not in the future and select your gender.");
+            return;
+          }
+          setTarget(estimatedEndDate(birthday));
+          setFormError("");
+        }}>
+          <div className="life-field">
+            <label id="birthday-label">Your birthday</label>
+            <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+              <PopoverTrigger asChild><Button type="button" variant="outline" className="life-input" aria-labelledby="birthday-label" disabled={!now}><CalendarIcon />{birthday ? format(birthday, "MMM d, yyyy") : "Pick your birthday"}</Button></PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar mode="single" captionLayout="dropdown" startMonth={new Date(1900, 0)} endMonth={now ?? new Date(2026, 11)} defaultMonth={birthday ?? new Date(1990, 0)} selected={birthday} onSelect={value => { setBirthday(value); if (value) setCalendarOpen(false); }} disabled={date => !now || !validBirthday(date, now)} className="p-3 pointer-events-auto" />
+              </PopoverContent>
+            </Popover>
+          </div>
+          <div className="life-field">
+            <label id="gender-label">Your gender</label>
+            <Select value={gender} onValueChange={setGender}>
+              <SelectTrigger className="life-input" aria-labelledby="gender-label"><SelectValue placeholder="Select gender" /></SelectTrigger>
+              <SelectContent><SelectItem value="woman">Woman</SelectItem><SelectItem value="man">Man</SelectItem><SelectItem value="nonbinary">Non-binary</SelectItem><SelectItem value="self-described">Self-described</SelectItem><SelectItem value="undisclosed">Prefer not to say</SelectItem></SelectContent>
+            </Select>
+          </div>
+          <Button type="submit" className="countdown-submit" disabled={!now}>{target ? "Update countdown" : "Start countdown"}</Button>
+        </form>
+        {formError && <p className="life-message" role="alert">{formError}</p>}
+        <div className="live-note"><span className="status-dot" /> {target ? "LIFE COUNTDOWN" : "YOUR LIFE COUNTDOWN"} <span className="note-divider">/</span> ILLUSTRATIVE ONLY</div>
+        <div className="clock-display" style={{ gridTemplateColumns: values.map(value => `${value.length}fr`).join(" ") }} role="timer" aria-label={target ? `${values.join(" : ")} remaining — months, days, hours, minutes, seconds` : "Enter your birthday and gender to start"} data-testid="clock-display">
           {labels.map((label, i) => <div className="clock-unit" key={label}>
             <div className="digits" data-testid={`value-${label.toLowerCase()}`} aria-label={values[i]}>
               {(values[i] ?? "00").split("").map((value, index) => <Digit key={index} value={value} />)}
+              {i < 4 && <span className="colon" aria-hidden="true"><i /><i /></span>}
             </div>
             <span className="unit-label">{label}</span>
-            {i < 4 && <span className="colon" aria-hidden="true"><i /><i /></span>}
           </div>)}
         </div>
         <div className="date-line"><span /> <p>{date}</p> <span /></div>
+        <p className="life-disclaimer">Assumes a lifespan of {ASSUMED_LIFESPAN} years for all genders. Gender does not change this estimate.<br />This cannot predict your death date. For reflection only, not medical advice.</p>
+        {elapsed && <p className="life-message" role="status">You’ve reached the assumed age—not the end of your life. This countdown is only an illustration.</p>}
       </section>
       <footer className="clock-footer">
-        <div className="footer-info"><span className="status-dot" /><span>IN SYNC <b>·</b> {now ? Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ") : "LOCAL TIME"}</span></div>
+        <div className="footer-info"><span className="status-dot" /><span>ILLUSTRATIVE <b>·</b> DETAILS NOT SAVED</span></div>
         <button className="fullscreen-button" onClick={toggleFullscreen} disabled={!now}>
           {isFullscreen ? <Minimize size={15} /> : <Maximize size={15} />} {isFullscreen ? "Exit full screen" : "Full screen"}
         </button>
