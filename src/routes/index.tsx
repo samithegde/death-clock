@@ -5,7 +5,7 @@ import { format } from "date-fns";
 import { ASSUMED_LIFESPAN, clockValues, estimatedEndDate, validBirthday } from "../lib/clock";
 import { Button } from "../components/ui/button";
 import { Calendar } from "../components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "../components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 
 export const Route = createFileRoute("/")({
@@ -86,12 +86,16 @@ function Index() {
         }}>
           <div className="life-field">
             <label id="birthday-label">Your birthday</label>
-            <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
-              <PopoverTrigger asChild><Button type="button" variant="outline" className="life-input" aria-labelledby="birthday-label" disabled={!now}><CalendarIcon />{birthday ? format(birthday, "MMM d, yyyy") : "Pick your birthday"}</Button></PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
+            <Dialog open={calendarOpen} onOpenChange={setCalendarOpen}>
+              <DialogTrigger asChild><Button type="button" variant="outline" className="life-input" aria-labelledby="birthday-label" disabled={!now}><CalendarIcon />{birthday ? format(birthday, "MMM d, yyyy") : "Pick your birthday"}</Button></DialogTrigger>
+              <DialogContent className="birthday-popup">
+                <DialogHeader>
+                  <DialogTitle>Pick your birthday</DialogTitle>
+                  <DialogDescription>Choose your birth month, year, and day.</DialogDescription>
+                </DialogHeader>
                 <Calendar mode="single" captionLayout="dropdown" startMonth={new Date(1900, 0)} endMonth={now ?? new Date(2026, 11)} defaultMonth={birthday ?? new Date(1990, 0)} selected={birthday} onSelect={value => { setBirthday(value); if (value) setCalendarOpen(false); }} disabled={date => !now || !validBirthday(date, now)} className="p-3 pointer-events-auto" />
-              </PopoverContent>
-            </Popover>
+              </DialogContent>
+            </Dialog>
           </div>
           <div className="life-field">
             <label id="gender-label">Your gender</label>
