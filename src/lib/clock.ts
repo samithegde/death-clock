@@ -1,10 +1,10 @@
 import { addYears, intervalToDuration, startOfDay } from "date-fns";
 
-export const ASSUMED_LIFESPAN = 80;
+export type GenderOption = "woman" | "man" | "nonbinary" | "self-described" | "undisclosed";
 
 /** An illustrative assumption, not an individualized or medical prediction. */
-export function estimatedEndDate(birthday: Date): Date {
-  return addYears(startOfDay(birthday), ASSUMED_LIFESPAN);
+export function estimatedEndDate(birthday: Date, lifespan: number): Date {
+  return addYears(startOfDay(birthday), lifespan);
 }
 
 export function validBirthday(birthday: Date, now: Date): boolean {

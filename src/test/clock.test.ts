@@ -3,7 +3,7 @@ import { clockValues, estimatedEndDate, validBirthday } from "../lib/clock";
 
 describe("illustrative lifespan countdown", () => {
   it("targets the 80th birthday", () => {
-    expect(estimatedEndDate(new Date(2000, 5, 15))).toEqual(new Date(2080, 5, 15));
+    expect(estimatedEndDate(new Date(2000, 5, 15), 80)).toEqual(new Date(2080, 5, 15));
   });
   it("shows total months then remaining days, hours, minutes and seconds", () => {
     expect(clockValues(new Date(2026, 0, 1), new Date(2027, 2, 3, 4, 5, 6)))

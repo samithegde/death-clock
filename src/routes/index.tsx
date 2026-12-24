@@ -1,19 +1,22 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { CalendarIcon, Maximize, Minimize } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { CalendarIcon, List, Map as MapIcon, Maximize, Minimize } from "lucide-react";
 import { format } from "date-fns";
-import { ASSUMED_LIFESPAN, clockValues, estimatedEndDate, validBirthday } from "../lib/clock";
+import { clockValues, estimatedEndDate, validBirthday, type GenderOption } from "../lib/clock";
+import { countryLifespan, loadCountries, type CountryOption } from "../lib/life-expectancy";
+import { CLOCK_SETTINGS_KEY, parseClockSettings, serializeClockSettings } from "../lib/clock-settings";
 import { Button } from "../components/ui/button";
 import { Calendar } from "../components/ui/calendar";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "../components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [
-    { title: "LED Clock — Life countdown" },
-    { name: "description", content: "An illustrative birthday-based lifespan countdown in months, days, hours, minutes, and seconds. Not a medical prediction." },
-    { property: "og:title", content: "LED Clock — Life countdown" },
-    { property: "og:description", content: "A black and red illustrative lifespan countdown. Not a prediction of death." },
+    { title: "death clock" },
+    { name: "description", content: "A live countdown based on your birthday and average life expectancy." },
+    { property: "og:title", content: "death clock" },
+    { property: "og:description", content: "A live countdown based on average life expectancy." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary_large_image" },
   ] }),
@@ -21,6 +24,25 @@ export const Route = createFileRoute("/")({
 });
 
 const segments = ["a", "b", "c", "d", "e", "f", "g"];
+const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const regionLabels: Record<string, string> = {
+  "East Asia & Pacific": "East Asia",
+  "Europe & Central Asia": "Europe",
+  "Latin America & Caribbean": "Latin America",
+  "Middle East & North Africa": "Middle East",
+  "North America": "North America",
+  "South Asia": "South Asia",
+  "Sub-Saharan Africa": "Africa",
+};
+const regionClasses: Record<string, string> = {
+  "East Asia & Pacific": "east-asia",
+  "Europe & Central Asia": "europe",
+  "Latin America & Caribbean": "latin-america",
+  "Middle East & North Africa": "middle-east",
+  "North America": "north-america",
+  "South Asia": "south-asia",
+  "Sub-Saharan Africa": "sub-saharan-africa",
+};
 const digitSegments: Record<string, string> = {
   "0": "abcdef", "1": "bc", "2": "abdeg", "3": "abcdg", "4": "bcfg",
   "5": "acdfg", "6": "acdefg", "7": "abc", "8": "abcdefg", "9": "abcdfg",
@@ -46,69 +68,178 @@ function Index() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [error, setError] = useState("");
   const [birthday, setBirthday] = useState<Date>();
-  const [gender, setGender] = useState("");
+  const [calendarMonth, setCalendarMonth] = useState(new Date(1990, 0));
+  const [gender, setGender] = useState<GenderOption | "">("");
+  const [country, setCountry] = useState("CAN");
+  const [countries, setCountries] = useState<CountryOption[]>([]);
+  const [countryView, setCountryView] = useState<"map" | "list">("map");
+  const [mapRegion, setMapRegion] = useState("North America");
+  const [lifespan, setLifespan] = useState<number>();
+  const [setupOpen, setSetupOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [target, setTarget] = useState<Date | null>(null);
   const [formError, setFormError] = useState("");
+  const currentYear = now ? now.getFullYear() : new Date().getFullYear();
+  const calendarYears = useMemo(
+    () => Array.from({ length: currentYear - 1899 }, (_, index) => String(currentYear - index)),
+    [currentYear],
+  );
+  const countryRegions = useMemo(
+    () => [...new Set(countries.map(option => option.region))].sort(),
+    [countries],
+  );
+  const visibleCountries = countryView === "map"
+    ? countries.filter(option => option.region === mapRegion)
+    : countries;
   useEffect(() => {
-    setNow(new Date());
+    const currentTime = new Date();
+    setNow(currentTime);
+    try {
+      const saved = parseClockSettings(window.localStorage.getItem(CLOCK_SETTINGS_KEY));
+      if (saved && validBirthday(saved.birthday, currentTime)) {
+        setBirthday(saved.birthday);
+        setCountry(saved.country);
+        setGender(saved.gender);
+        setLifespan(saved.lifespan);
+        setTarget(estimatedEndDate(saved.birthday, saved.lifespan));
+      } else {
+        if (saved) setFormError("Saved birthday is no longer valid. Please enter it again.");
+        setSetupOpen(true);
+      }
+    } catch {
+      setFormError("Saved details could not be read. Please enter them again.");
+      setSetupOpen(true);
+    }
+    loadCountries().then(setCountries).catch(() => setFormError("Could not load the country list. Check your connection and try again."));
     const timer = window.setInterval(() => setNow(new Date()), 250);
     const syncFullscreen = () => setIsFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener("fullscreenchange", syncFullscreen);
     return () => { window.clearInterval(timer); document.removeEventListener("fullscreenchange", syncFullscreen); };
   }, []);
+  useEffect(() => {
+    const selectedRegion = countries.find(option => option.id === country)?.region;
+    if (selectedRegion) setMapRegion(selectedRegion);
+  }, [countries, country]);
   const values = now && target ? clockValues(now, target) : ["00", "00", "00", "00", "00"];
   const labels = ["Months", "Days", "Hours", "Minutes", "Seconds"];
-  const date = target ? `Assumed end date · ${format(target, "MMMM d, yyyy")}` : "Your time is more than a number.";
+  const date = target ? `Estimate ends around ${format(target, "MMMM d, yyyy")}` : "Your clock starts here.";
   const elapsed = Boolean(now && target && target <= now);
   async function toggleFullscreen() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else await document.documentElement.requestFullscreen();
       setError("");
-    } catch { setError("Full screen isn’t available here. Open the preview in a new tab to try it."); }
+    } catch { setError("Full screen is not available here. Try opening the page in a new tab."); }
   }
   return (
     <main className="clock-screen">
       <header className="clock-header">
-        <h1><span className="status-dot" /> LED CLOCK</h1>
-        <span className="header-note">MAKE YOUR TIME COUNT.</span>
+        <h1>death clock</h1>
+        <span className="header-note">a life expectancy countdown.</span>
       </header>
       <section className="clock-center" aria-label="Digital clock">
-        <form className="life-form" onSubmit={event => {
-          event.preventDefault();
-          if (!now || !birthday || !validBirthday(birthday, now) || !gender) {
-            setFormError("Choose a birthday that is not in the future and select your gender.");
-            return;
-          }
-          setTarget(estimatedEndDate(birthday));
-          setFormError("");
-        }}>
-          <div className="life-field">
-            <label id="birthday-label">Your birthday</label>
-            <Dialog open={calendarOpen} onOpenChange={setCalendarOpen}>
-              <DialogTrigger asChild><Button type="button" variant="outline" className="life-input" aria-labelledby="birthday-label" disabled={!now}><CalendarIcon />{birthday ? format(birthday, "MMM d, yyyy") : "Pick your birthday"}</Button></DialogTrigger>
-              <DialogContent className="birthday-popup">
-                <DialogHeader>
-                  <DialogTitle>Pick your birthday</DialogTitle>
-                  <DialogDescription>Choose your birth month, year, and day.</DialogDescription>
-                </DialogHeader>
-                <Calendar mode="single" captionLayout="dropdown" startMonth={new Date(1900, 0)} endMonth={now ?? new Date(2026, 11)} defaultMonth={birthday ?? new Date(1990, 0)} selected={birthday} onSelect={value => { setBirthday(value); if (value) setCalendarOpen(false); }} disabled={date => !now || !validBirthday(date, now)} className="p-3 pointer-events-auto" />
-              </DialogContent>
-            </Dialog>
-          </div>
-          <div className="life-field">
-            <label id="gender-label">Your gender</label>
-            <Select value={gender} onValueChange={setGender}>
-              <SelectTrigger className="life-input" aria-labelledby="gender-label"><SelectValue placeholder="Select gender" /></SelectTrigger>
-              <SelectContent><SelectItem value="woman">Woman</SelectItem><SelectItem value="man">Man</SelectItem><SelectItem value="nonbinary">Non-binary</SelectItem><SelectItem value="self-described">Self-described</SelectItem><SelectItem value="undisclosed">Prefer not to say</SelectItem></SelectContent>
-            </Select>
-          </div>
-          <Button type="submit" className="countdown-submit" disabled={!now}>{target ? "Update countdown" : "Start countdown"}</Button>
-        </form>
-        {formError && <p className="life-message" role="alert">{formError}</p>}
-        <div className="live-note"><span className="status-dot" /> {target ? "LIFE COUNTDOWN" : "YOUR LIFE COUNTDOWN"} <span className="note-divider">/</span> ILLUSTRATIVE ONLY</div>
-        <div className="clock-display" style={{ gridTemplateColumns: values.map(value => `${value.length}fr`).join(" ") }} role="timer" aria-label={target ? `${values.join(" : ")} remaining — months, days, hours, minutes, seconds` : "Enter your birthday and gender to start"} data-testid="clock-display">
+        <Dialog open={setupOpen} onOpenChange={setSetupOpen}>
+          <DialogContent className="setup-popup">
+            <DialogHeader>
+              <DialogTitle>{target ? "Change your details" : "Set up your clock"}</DialogTitle>
+              <DialogDescription>Enter your birthday, country, and gender to get an estimate.</DialogDescription>
+            </DialogHeader>
+            <form className="life-form" onSubmit={async event => {
+              event.preventDefault();
+              if (!now || !birthday || !validBirthday(birthday, now) || !country || !gender) {
+                setFormError("Choose a valid birthday, country, and gender.");
+                return;
+              }
+              let estimate: number;
+              try {
+                estimate = await countryLifespan(country, gender);
+              } catch {
+                setFormError("Could not load an estimate. Check your connection and try again.");
+                return;
+              }
+              try {
+                window.localStorage.setItem(CLOCK_SETTINGS_KEY, serializeClockSettings({
+                  birthday,
+                  country,
+                  gender,
+                  lifespan: estimate,
+                }));
+              } catch {
+                setFormError("Could not save your details in this browser. Check your storage settings and try again.");
+                return;
+              }
+              setLifespan(estimate);
+              setTarget(estimatedEndDate(birthday, estimate));
+              setFormError("");
+              setSetupOpen(false);
+            }}>
+              <div className="life-field">
+                <label id="birthday-label">Birthday</label>
+                <Popover open={calendarOpen} onOpenChange={open => {
+                  setCalendarOpen(open);
+                  if (open) setCalendarMonth(birthday ?? new Date(1990, 0));
+                }}>
+                  <PopoverTrigger asChild><Button type="button" variant="outline" className="life-input" aria-labelledby="birthday-label" disabled={!now || !countries.length}><CalendarIcon />{birthday ? format(birthday, "MMM d, yyyy") : "Choose a date"}</Button></PopoverTrigger>
+                  <PopoverContent className="birthday-popup" align="start">
+                    <div className="birthday-selects">
+                      <Select value={String(calendarMonth.getMonth())} onValueChange={month => setCalendarMonth(current => new Date(current.getFullYear(), Number(month), 1))}>
+                        <SelectTrigger className="birthday-select" aria-label="Birth month"><SelectValue /></SelectTrigger>
+                        <SelectContent>{monthNames.map((month, index) => <SelectItem key={month} value={String(index)}>{month}</SelectItem>)}</SelectContent>
+                      </Select>
+                      <Select value={String(calendarMonth.getFullYear())} onValueChange={year => setCalendarMonth(current => new Date(Number(year), current.getMonth(), 1))}>
+                        <SelectTrigger className="birthday-select" aria-label="Birth year"><SelectValue /></SelectTrigger>
+                        <SelectContent>{calendarYears.map(year => <SelectItem key={year} value={year}>{year}</SelectItem>)}</SelectContent>
+                      </Select>
+                    </div>
+                    <Calendar mode="single" captionLayout="label" month={calendarMonth} onMonthChange={setCalendarMonth} classNames={{ month_caption: "text-transparent" }} selected={birthday} onSelect={value => { setBirthday(value); if (value) setCalendarOpen(false); }} disabled={date => !now || !validBirthday(date, now)} className="p-3 pointer-events-auto" />
+                  </PopoverContent>
+                </Popover>
+              </div>
+              <div className="life-field">
+                <label id="country-label">Country</label>
+                <div className="country-view-toggle" role="group" aria-label="Country selection view">
+                  <button type="button" className={countryView === "map" ? "selected" : ""} aria-pressed={countryView === "map"} onClick={() => setCountryView("map")}><MapIcon size={14} />Map</button>
+                  <button type="button" className={countryView === "list" ? "selected" : ""} aria-pressed={countryView === "list"} onClick={() => setCountryView("list")}><List size={14} />List</button>
+                </div>
+                {countryView === "map" && <div className="country-map">
+                  <svg className="country-map-art" viewBox="0 0 640 300" aria-hidden="true">
+                    <path d="M66 70 95 39 146 28 174 45 196 42 220 65 210 88 184 97 168 118 140 119 125 142 101 132 88 105 65 96Z" />
+                    <path d="m177 151 25 6 18 29-8 32-16 29-11 34-15-9-9-37-10-25 8-29Z" />
+                    <path d="m280 75 20-14 17 4 7 15-13 12-22-3Z" />
+                    <path d="m304 111 25-16 25 12 12 31-10 34-22 29-20-12-9-35-16-18Z" />
+                    <path d="m324 71 43-25 58-7 42 13 40-2 42 20-5 25-39 4-20 23-32-7-22 15-26-12-19 12-19-20-27 5-15-18-28 3-13-15Z" />
+                    <path d="m514 179 28-8 26 15-7 21-30 6-20-15Z" />
+                  </svg>
+                  <div className="country-region-grid">
+                    {countryRegions.map(region => <button
+                      type="button"
+                      key={region}
+                      className={`country-region ${regionClasses[region] ?? ""} ${mapRegion === region ? "selected" : ""}`}
+                      aria-label={region}
+                      aria-pressed={mapRegion === region}
+                      onClick={() => { setMapRegion(region); setCountry(""); setFormError(""); }}
+                    >{regionLabels[region] ?? region}</button>)}
+                  </div>
+                </div>}
+                <Select value={country} onValueChange={setCountry}>
+                  <SelectTrigger className="life-input" aria-labelledby="country-label"><SelectValue placeholder={countryView === "map" ? `Choose a country in ${regionLabels[mapRegion] ?? mapRegion}` : "Choose a country"} /></SelectTrigger>
+                  <SelectContent>{visibleCountries.map(option => <SelectItem key={option.id} value={option.id}>{option.name}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="life-field">
+                <label id="gender-label">Gender</label>
+                <Select value={gender} onValueChange={value => setGender(value as GenderOption)}>
+                  <SelectTrigger className="life-input" aria-labelledby="gender-label"><SelectValue placeholder="Choose an option" /></SelectTrigger>
+                  <SelectContent><SelectItem value="woman">Woman</SelectItem><SelectItem value="man">Man</SelectItem><SelectItem value="nonbinary">Non-binary</SelectItem><SelectItem value="self-described">Another gender</SelectItem><SelectItem value="undisclosed">Prefer not to say</SelectItem></SelectContent>
+                </Select>
+              </div>
+              {formError && <p className="life-message" role="alert">{formError}</p>}
+              <Button type="submit" className="countdown-submit" disabled={!now || !countries.length}>{target ? "Update clock" : "Start the clock"}</Button>
+            </form>
+          </DialogContent>
+        </Dialog>
+        <Button type="button" variant="outline" className="setup-trigger" onClick={() => setSetupOpen(true)}>{target ? "Change details" : "Set up your clock"}</Button>
+        <div className="clock-display" style={{ gridTemplateColumns: values.map(value => `${value.length}fr`).join(" ") }} role="timer" aria-label={target ? `${values.join(" : ")} remaining — months, days, hours, minutes, seconds` : "Set up the clock to begin"} data-testid="clock-display">
           {labels.map((label, i) => <div className="clock-unit" key={label}>
             <div className="digits" data-testid={`value-${label.toLowerCase()}`} aria-label={values[i]}>
               {(values[i] ?? "00").split("").map((value, index) => <Digit key={index} value={value} />)}
@@ -117,14 +248,13 @@ function Index() {
             <span className="unit-label">{label}</span>
           </div>)}
         </div>
-        <div className="date-line"><span /> <p>{date}</p> <span /></div>
-        <p className="life-disclaimer">Assumes a lifespan of {ASSUMED_LIFESPAN} years for all genders. Gender does not change this estimate.<br />This cannot predict your death date. For reflection only, not medical advice.</p>
-        {elapsed && <p className="life-message" role="status">You’ve reached the assumed age—not the end of your life. This countdown is only an illustration.</p>}
+        {target && <div className="date-line"><span /> <p>{date}</p> <span /></div>}
+        <p className="life-disclaimer">{lifespan ? `${countries.find(option => option.id === country)?.name ?? "country"} average: about ${lifespan} years. Non-binary and other options use the overall average.` : "Choose your country and gender to see an estimate."}<br />Based on <a href="https://data.worldbank.org/indicator/SP.DYN.LE00.IN" target="_blank" rel="noreferrer">World Bank data</a>. An average cannot predict an individual life.<br />Your settings are saved only in this browser. Country and gender are sent to the World Bank only to look up an average.</p>
+        {elapsed && <p className="life-message" role="status">This estimate has passed. It says nothing about how much time you have left.</p>}
       </section>
       <footer className="clock-footer">
-        <div className="footer-info"><span className="status-dot" /><span>ILLUSTRATIVE <b>·</b> DETAILS NOT SAVED</span></div>
-        <button className="fullscreen-button" onClick={toggleFullscreen} disabled={!now}>
-          {isFullscreen ? <Minimize size={15} /> : <Maximize size={15} />} {isFullscreen ? "Exit full screen" : "Full screen"}
+        <button className="fullscreen-button" onClick={toggleFullscreen} disabled={!now || !countries.length}>
+          {isFullscreen ? <Minimize size={15} /> : <Maximize size={15} />} {isFullscreen ? "Exit full screen" : "Go full screen"}
         </button>
       </footer>
       {error && <p className="fullscreen-error" role="status">{error}</p>}
