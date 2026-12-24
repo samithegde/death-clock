@@ -191,7 +191,7 @@ function Index() {
                         <SelectContent>{calendarYears.map(year => <SelectItem key={year} value={year}>{year}</SelectItem>)}</SelectContent>
                       </Select>
                     </div>
-                    <Calendar mode="single" captionLayout="label" month={calendarMonth} onMonthChange={setCalendarMonth} classNames={{ month_caption: "text-transparent" }} selected={birthday} onSelect={value => { setBirthday(value); if (value) setCalendarOpen(false); }} disabled={date => !now || !validBirthday(date, now)} className="p-3 pointer-events-auto" />
+                    <Calendar mode="single" captionLayout="label" month={calendarMonth} onMonthChange={setCalendarMonth} classNames={{ month_caption: "text-transparent" }} selected={birthday} onSelect={value => { setBirthday(value); if (value) setCalendarOpen(false); }} disabled={date => !now || !validBirthday(date, now)} className="p-1 pointer-events-auto" />
                   </PopoverContent>
                 </Popover>
               </div>
